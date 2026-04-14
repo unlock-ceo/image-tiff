@@ -170,6 +170,15 @@ impl<R: Read> Read for LZWReader<R> {
                     }
                 }
                 Ok(weezl::LzwStatus::NoProgress) => {
+                    // Some TIFF encoders omit the LZW end-of-information code.
+                    // If this call produced output, return it; a subsequent read
+                    // with zero progress still errors, so genuinely short streams
+                    // are still caught by `read_exact` downstream.
+                    // See image-rs/image-tiff#386 (fix dropped upstream pending
+                    // a wider decoder-API rework).
+                    if result.consumed_out > 0 {
+                        return Ok(result.consumed_out);
+                    }
                     return Err(io::Error::new(
                         io::ErrorKind::UnexpectedEof,
                         "no lzw end code found",
